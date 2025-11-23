@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>決定ルーレットPeople - 50人対応抽選アプリ</title>
+    <meta name="description" content="1人〜50人まで対応した決定ルーレットアプリ。ランチ決め、抽選、罰ゲームなどに。スマホ・PC対応。インストール不要で使えます。">
+    
+    <!-- SNS OGP (シェア設定) -->
+    <meta property="og:title" content="決定ルーレットPeople">
+    <meta property="og:description" content="最大50人対応！ブラウザで動く無料の抽選ルーレットアプリです。">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content=""> <!-- 公開後にURLが決まったら入力すると完璧です -->
+    <meta property="og:image" content=""> <!-- 必要であれば画像のURLを指定 -->
+    <meta name="twitter:card" content="summary">
+
+    <!-- Favicon (アイコン設定) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎯</text></svg>">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22 style=%22background-color:white;%22><rect width=%22100%22 height=%22100%22 fill=%22white%22/><text y=%22.9em%22 font-size=%2290%22 x=%2250%22 text-anchor=%22middle%22>🎯</text></svg>">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap');
+        
+        body {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background-color: #f3f4f6;
+            touch-action: manipulation;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        canvas {
+            max-width: 100%;
+            height: auto;
+            filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.1));
+            transition: all 0.5s ease-in-out;
+        }
+
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(8px);
+        }
+
+        @keyframes confetti-fall {
+            0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            top: -10px;
+            z-index: 9999;
+            pointer-events: none;
+        }
+
+        /* Toggle Switch */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #4f46e5;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #4f46e5;
+        }
+
+        /* Custom Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #d1d5db;
+            border-radius: 3px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #9ca3af;
+        }
+
+        /* Range Slider */
+        input[type=range] {
+            -webkit-appearance: none; 
+            background: transparent; 
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #4f46e5;
+            cursor: pointer;
+            margin-top: -6px; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #e5e7eb;
+            border-radius: 2px;
+        }
+
+        /* Fullscreen Mode Styles */
+        body.is-fullscreen {
+            overflow: hidden;
+        }
+        
+        #rouletteVisuals.fullscreen-active {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: #111827;
+            z-index: 40;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            border-radius: 0;
+        }
+
+        #rouletteVisuals.fullscreen-active canvas {
+            max-width: none;
+            max-height: 80vh;
+            width: auto;
+            height: auto;
+            aspect-ratio: 1 / 1;
+        }
+        
+        #rouletteVisuals.fullscreen-active #wheelContainer {
+             width: 100%;
+             height: 100%;
+             max-width: 80vh; 
+             display: flex;
+             align-items: center;
+             justify-content: center;
+        }
+
+        /* Hide elements in fullscreen */
+        #rouletteVisuals.fullscreen-active #spinBtn,
+        #rouletteVisuals.fullscreen-active .history-mini {
+            display: none;
+        }
+        
+        .spin-message {
+            display: none;
+        }
+        #rouletteVisuals.fullscreen-active .spin-message {
+            display: block;
+            color: white;
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center py-6 px-4 text-gray-800">
+
+    <!-- Header -->
+    <header class="mb-6 text-center w-full max-w-4xl flex justify-between items-end border-b pb-4">
+        <div class="text-left">
+            <h1 class="text-3xl font-extrabold text-indigo-600 leading-none">決定ルーレット<span class="text-sm text-yellow-500 ml-1">People</span></h1>
+            <p class="text-xs text-gray-500 mt-1">1〜50人対応 / 全画面演出</p>
+        </div>
+        <div class="text-right">
+            <button onclick="clearHistory()" class="text-xs text-gray-400 hover:text-red-500 underline">履歴消去</button>
+        </div>
+    </header>
+
+    <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- Left Column: Roulette Visuals -->
+        <div id="rouletteVisuals" class="lg:col-span-5 flex flex-col items-center justify-center bg-white p-4 rounded-3xl shadow-xl order-1 relative transition-all duration-300">
+            <!-- Fullscreen Message -->
+            <div class="spin-message">抽選中...</div>
+
+            <div id="wheelContainer" class="relative w-full max-w-[380px] aspect-square mb-6 mt-4">
+                <!-- Pointer -->
+                <div class="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-3 z-10 filter drop-shadow-lg pointer-events-none">
+                    <svg width="46" height="58" viewBox="0 0 40 50" fill="none">
+                        <path d="M20 50L0 15C0 6.71573 8.9543 0 20 0C31.0457 0 40 6.71573 40 15L20 50Z" fill="#ef4444"/>
+                        <circle cx="20" cy="15" r="6" fill="white"/>
+                        <circle cx="20" cy="15" r="3" fill="#ef4444"/>
+                    </svg>
+                </div>
+                <canvas id="rouletteCanvas" width="800" height="800"></canvas>
+            </div>
+
+            <button id="spinBtn" class="w-full max-w-[280px] bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold py-4 px-8 rounded-full shadow-lg transform transition active:scale-95 text-xl disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center gap-2">
+                <span>スタート！</span>
+            </button>
+            
+            <!-- Recent History (Mini) -->
+            <div class="history-mini mt-6 w-full px-2">
+                <p class="text-xs font-bold text-gray-400 mb-2 uppercase tracking-wider">最近の当選者</p>
+                <div id="historyListMini" class="flex gap-2 overflow-x-auto pb-2 custom-scrollbar">
+                    <span class="text-xs text-gray-300">履歴なし</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Settings -->
+        <div class="lg:col-span-7 flex flex-col gap-4 order-2">
+            
+            <!-- Quick Add Card -->
+            <div class="bg-white p-5 rounded-2xl shadow-lg border border-gray-100">
+                <h3 class="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                    参加者を一括追加
+                </h3>
+                <div class="flex gap-2 mb-4 items-center">
+                    <span class="text-sm font-bold text-gray-600">人数:</span>
+                    <input type="number" id="quickAddCount" min="1" max="50" value="35" class="w-20 px-3 py-2 border border-gray-300 rounded-lg text-center focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <span class="text-sm text-gray-500">人</span>
+                    <button onclick="quickAddItems()" class="ml-2 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 px-4 py-2 rounded-lg font-bold text-sm transition">
+                        作成
+                    </button>
+                    <div class="flex-1 text-right">
+                         <span class="text-xs text-gray-400">※最大50人</span>
+                    </div>
+                </div>
+
+                <div class="border-t border-gray-100 my-4"></div>
+
+                <!-- Manual Add -->
+                 <div class="flex gap-2 mb-4">
+                    <input type="text" id="itemInput" placeholder="名前を入力..." class="flex-1 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition" onkeypress="handleEnter(event)">
+                    <button onclick="addItem()" class="bg-indigo-500 hover:bg-indigo-600 text-white px-5 py-2 rounded-xl font-bold transition shadow-sm whitespace-nowrap">
+                        追加
+                    </button>
+                </div>
+
+                <!-- Items List -->
+                <div class="flex justify-between items-end mb-2 px-1">
+                    <span class="text-xs font-bold text-gray-400">参加者リスト</span>
+                    <span class="text-xs text-gray-500" id="itemCount">0 人</span>
+                </div>
+                <div class="bg-gray-50 rounded-xl border border-gray-200 h-64 overflow-y-auto p-2 custom-scrollbar" id="itemList">
+                    <!-- Items injected here -->
+                </div>
+                
+                <div class="mt-3 flex justify-end">
+                    <button onclick="resetItems()" class="text-xs text-red-400 hover:text-red-600 font-medium flex items-center gap-1 transition">
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        リストを初期化（35人）
+                    </button>
+                </div>
+            </div>
+
+            <!-- Advanced Settings -->
+            <div class="bg-white p-5 rounded-2xl shadow-lg border border-gray-100">
+                <h3 class="text-sm font-bold text-gray-700 mb-4 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path></svg>
+                    詳細設定
+                </h3>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
+                    
+                    <!-- Remove on Win Toggle -->
+                    <div class="flex items-center justify-between p-3 bg-indigo-50 rounded-xl border border-indigo-100">
+                        <span class="text-sm text-indigo-800 font-bold">当選時に削除</span>
+                        <div class="relative inline-block w-10 align-middle select-none">
+                            <input type="checkbox" id="removeOnWinToggle" class="toggle-checkbox absolute block w-5 h-5 rounded-full bg-white border-2 appearance-none cursor-pointer" onchange="saveSettings()"/>
+                            <label for="removeOnWinToggle" class="toggle-label block overflow-hidden h-5 rounded-full bg-indigo-200 cursor-pointer"></label>
+                        </div>
+                    </div>
+
+                    <!-- Sound Toggle -->
+                    <div class="flex items-center justify-between p-3 bg-gray-50 rounded-xl border border-gray-100">
+                        <span class="text-sm text-gray-600 font-medium">効果音</span>
+                        <div class="relative inline-block w-10 align-middle select-none">
+                            <input type="checkbox" id="soundToggle" class="toggle-checkbox absolute block w-5 h-5 rounded-full bg-white border-2 appearance-none cursor-pointer" onchange="saveSettings()"/>
+                            <label for="soundToggle" class="toggle-label block overflow-hidden h-5 rounded-full bg-gray-300 cursor-pointer"></label>
+                        </div>
+                    </div>
+
+                    <!-- Volume -->
+                    <div>
+                        <div class="flex justify-between text-xs text-gray-400 mb-1">
+                            <span>音量</span>
+                            <span id="volLabel">50%</span>
+                        </div>
+                        <input type="range" id="volumeSlider" min="0" max="100" value="50" class="w-full h-1 bg-gray-200 rounded-lg appearance-none cursor-pointer" oninput="updateVolume(this.value)">
+                    </div>
+                    
+                    <!-- Duration -->
+                    <div>
+                         <div class="flex justify-between text-xs text-gray-400 mb-1">
+                            <span>回転時間</span>
+                            <span id="durationLabel">4秒</span>
+                        </div>
+                        <input type="range" id="durationSlider" min="1" max="10" value="4" class="w-full h-1 bg-gray-200 rounded-lg appearance-none cursor-pointer" oninput="updateDuration(this.value)">
+                    </div>
+
+                    <!-- Sound Type -->
+                     <div class="flex items-center justify-between md:col-span-2">
+                        <span class="text-xs text-gray-500 font-medium">音タイプ</span>
+                        <select id="soundTypeSelect" class="bg-gray-100 border-none text-gray-600 text-xs rounded-lg focus:ring-0 block w-full max-w-[120px] p-1" onchange="updateSoundType(this.value)">
+                            <option value="classic">標準</option>
+                            <option value="game">ゲーム</option>
+                            <option value="drum">ドラム</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Result Modal -->
+    <div id="resultModal" class="fixed inset-0 modal-overlay flex items-center justify-center z-[60] hidden opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full mx-4 text-center shadow-2xl transform scale-90 transition-transform duration-300 border-4 border-indigo-100" id="modalContent">
+            <h3 class="text-xl font-bold text-gray-400 mb-4 tracking-widest">WINNER</h3>
+            <div id="resultText" class="text-5xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-br from-indigo-600 to-purple-600 mb-8 break-words leading-tight filter drop-shadow-sm">
+                <!-- Result here -->
+            </div>
+            
+            <button onclick="closeModal()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition shadow-lg">
+                閉じる
+            </button>
+            <p id="removeNotice" class="text-xs text-red-400 mt-4 font-bold hidden">※リストから削除されます</p>
+        </div>
+    </div>
+
+    <script>
+        // --- State Management ---
+        const STORAGE_KEY_ITEMS = 'roulette_app_people_v3';
+        const STORAGE_KEY_SETTINGS = 'roulette_app_settings_people_v3';
+        const STORAGE_KEY_HISTORY = 'roulette_app_history_people_v3';
+        const DEFAULT_COUNT = 35; // Default items count
+
+        let items = [];
+        let history = [];
+        let winningItemIndex = -1;
+        
+        // Settings State
+        let settings = {
+            soundEnabled: true,
+            volume: 0.5,
+            soundType: 'classic',
+            duration: 4000,
+            removeOnWin: true
+        };
+
+        // Extended Palette for many items
+        const palette = [
+            '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8', 
+            '#F7DC6F', '#BB8FCE', '#F1948A', '#82E0AA', '#85C1E9',
+            '#FD7272', '#54a0ff', '#5f27cd', '#ff9f43', '#1dd1a1',
+            '#f368e0', '#0abde3', '#10ac84', '#576574', '#222f3e'
+        ];
+        
+        let canvas = document.getElementById('rouletteCanvas');
+        let ctx = canvas.getContext('2d');
+        let currentAngle = 0;
+        let isSpinning = false;
+        let animationId = null;
+        let audioCtx = null;
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        const radius = canvas.width / 2 - 24;
+
+        // --- Initialization ---
+        window.onload = () => {
+            loadData();
+            if (items.length === 0) {
+                // Default 1-35
+                for(let i=1; i<=DEFAULT_COUNT; i++) items.push(createItem(i.toString()));
+                saveItems();
+            }
+            renderList();
+            drawRoulette();
+            updateHistoryUI();
+            applySettingsToUI();
+        };
+
+        function createItem(text) {
+            return {
+                id: Date.now() + Math.random().toString(36).substr(2, 9),
+                text: text,
+                weight: 1,
+                color: palette[items.length % palette.length]
+            };
+        }
+
+        // --- Storage & Data ---
+        function saveItems() { localStorage.setItem(STORAGE_KEY_ITEMS, JSON.stringify(items)); }
+        function saveSettingsState() { localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings)); }
+        function saveHistory() { localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history)); }
+
+        function loadData() {
+            const savedItems = localStorage.getItem(STORAGE_KEY_ITEMS);
+            if (savedItems) { try { items = JSON.parse(savedItems); } catch(e){} }
+            const savedSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
+            if (savedSettings) { try { settings = { ...settings, ...JSON.parse(savedSettings) }; } catch(e){} }
+            const savedHistory = localStorage.getItem(STORAGE_KEY_HISTORY);
+            if (savedHistory) { try { history = JSON.parse(savedHistory); } catch(e){} }
+        }
+
+        function getTotalWeight() {
+            return items.reduce((sum, item) => sum + item.weight, 0);
+        }
+
+        // --- Drawing Logic (Optimized for 50 items) ---
+        function drawRoulette() {
+            if (items.length === 0) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+                ctx.fillStyle = '#f3f4f6';
+                ctx.fill();
+                ctx.fillStyle = '#9ca3af';
+                ctx.font = 'bold 36px "M PLUS Rounded 1c"';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('参加者を追加してね', centerX, centerY);
+                return;
+            }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const totalWeight = getTotalWeight();
+            let startAngle = currentAngle;
+
+            for (let i = 0; i < items.length; i++) {
+                const item = items[i];
+                const sliceAngle = (item.weight / totalWeight) * 2 * Math.PI;
+                const endAngle = startAngle + sliceAngle;
+
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                ctx.fillStyle = item.color;
+                ctx.fill();
+                
+                // Border thickness
+                ctx.lineWidth = items.length > 30 ? 2 : 4;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                // Text Rendering
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(startAngle + sliceAngle / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#ffffff";
+                
+                // Dynamic Font Sizing for 50 items
+                let fontSize = 32;
+                if (items.length > 40) fontSize = 16;
+                else if (items.length > 25) fontSize = 20;
+                else if (items.length > 15) fontSize = 26;
+                
+                ctx.font = `bold ${fontSize}px 'M PLUS Rounded 1c', sans-serif`;
+                
+                // Truncate logic
+                let text = item.text;
+                let maxLen = items.length > 30 ? 6 : 9;
+                if (text.length > maxLen) text = text.substring(0, maxLen - 1) + '..';
+                
+                ctx.shadowColor = "rgba(0,0,0,0.3)";
+                ctx.shadowBlur = 4;
+                
+                // Push text slightly further out if crowded
+                const textRadius = items.length > 40 ? radius - 10 : radius - 40;
+                ctx.fillText(text, textRadius, fontSize * 0.35);
+                
+                ctx.restore();
+                startAngle = endAngle;
+            }
+
+            // Outer Ring
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+            ctx.lineWidth = 12;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+            
+            // Center Pin
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 35, 0, 2 * Math.PI);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+            ctx.fillStyle = '#6366f1';
+            ctx.font = 'bold 16px "M PLUS Rounded 1c"';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowBlur = 0;
+            ctx.fillText('GO', centerX, centerY);
+        }
+
+        // --- Game Logic ---
+        document.getElementById('spinBtn').addEventListener('click', spin);
+
+        function spin() {
+            if (isSpinning || items.length === 0) return;
+            
+            initAudio();
+            isSpinning = true;
+            document.getElementById('spinBtn').disabled = true;
+            
+            // --- ENTER FULLSCREEN MODE ---
+            document.body.classList.add('is-fullscreen');
+            document.getElementById('rouletteVisuals').classList.add('fullscreen-active');
+            
+            const spinDuration = settings.duration;
+            const startRotation = currentAngle;
+            const finalRotation = startRotation + (Math.PI * 2 * 5) + (Math.random() * Math.PI * 2 * 3); 
+            const startTime = performance.now();
+            
+            let lastSegmentIndex = -1;
+            const totalWeight = getTotalWeight();
+
+            function getSegmentIndexAtAngle(angle) {
+                let normAngle = angle % (2 * Math.PI);
+                if (normAngle < 0) normAngle += 2 * Math.PI;
+                const pointerPos = 1.5 * Math.PI;
+                let effectiveAngle = pointerPos - normAngle;
+                if (effectiveAngle < 0) effectiveAngle += 2 * Math.PI;
+
+                let currentAccumulatedAngle = 0;
+                for (let i = 0; i < items.length; i++) {
+                    const sliceAngle = (items[i].weight / totalWeight) * 2 * Math.PI;
+                    if (effectiveAngle >= currentAccumulatedAngle && effectiveAngle < currentAccumulatedAngle + sliceAngle) {
+                        return i;
+                    }
+                    currentAccumulatedAngle += sliceAngle;
+                }
+                return items.length - 1;
+            }
+
+            function animate(currentTime) {
+                const elapsed = currentTime - startTime;
+                
+                if (elapsed < spinDuration) {
+                    const progress = 1 - Math.pow(1 - elapsed / spinDuration, 3);
+                    const newAngle = startRotation + (finalRotation - startRotation) * progress;
+                    
+                    const currentIdx = getSegmentIndexAtAngle(newAngle);
+                    if (currentIdx !== lastSegmentIndex) {
+                        playTickSound();
+                        lastSegmentIndex = currentIdx;
+                    }
+
+                    currentAngle = newAngle;
+                    drawRoulette();
+                    animationId = requestAnimationFrame(animate);
+                } else {
+                    currentAngle = finalRotation % (Math.PI * 2);
+                    drawRoulette();
+                    isSpinning = false;
+                    document.getElementById('spinBtn').disabled = false;
+                    
+                    const winnerIndex = getSegmentIndexAtAngle(currentAngle);
+                    showResult(winnerIndex, items[winnerIndex]);
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        function showResult(index, winnerItem) {
+            playWinSound();
+            winningItemIndex = index;
+
+            const modal = document.getElementById('resultModal');
+            const content = document.getElementById('modalContent');
+            const resultText = document.getElementById('resultText');
+            const removeNotice = document.getElementById('removeNotice');
+            
+            resultText.innerText = winnerItem.text;
+            resultText.style.background = `-webkit-linear-gradient(45deg, ${winnerItem.color}, #6366f1)`;
+            resultText.style.webkitBackgroundClip = 'text';
+            resultText.style.webkitTextFillColor = 'transparent';
+            
+            if (settings.removeOnWin) removeNotice.classList.remove('hidden');
+            else removeNotice.classList.add('hidden');
+
+            modal.classList.remove('hidden');
+            void modal.offsetWidth;
+            modal.classList.remove('opacity-0');
+            content.classList.remove('scale-90');
+            content.classList.add('scale-100');
+
+            fireConfetti();
+            addToHistory(winnerItem.text);
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('resultModal');
+            const content = document.getElementById('modalContent');
+            
+            modal.classList.add('opacity-0');
+            content.classList.remove('scale-100');
+            content.classList.add('scale-90');
+            
+            // Handle Auto Remove
+            if (settings.removeOnWin && winningItemIndex > -1 && winningItemIndex < items.length) {
+                setTimeout(() => {
+                    items.splice(winningItemIndex, 1);
+                    saveItems();
+                    renderList();
+                    drawRoulette();
+                    winningItemIndex = -1;
+                }, 300);
+            }
+            
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                document.querySelectorAll('.confetti').forEach(el => el.remove());
+                
+                // --- EXIT FULLSCREEN MODE ---
+                document.body.classList.remove('is-fullscreen');
+                document.getElementById('rouletteVisuals').classList.remove('fullscreen-active');
+                drawRoulette();
+                
+            }, 300);
+        }
+
+        // --- Quick Add Logic ---
+        function quickAddItems() {
+            if(isSpinning) return;
+            const count = parseInt(document.getElementById('quickAddCount').value);
+            if(isNaN(count) || count < 1) return;
+            const safeCount = Math.min(count, 50);
+            
+            if(confirm(`現在のリストをクリアし、1〜${safeCount}番までの参加者を作成しますか？`)) {
+                items = [];
+                for(let i=1; i<=safeCount; i++) {
+                    items.push(createItem(i.toString()));
+                }
+                saveItems();
+                renderList();
+                drawRoulette();
+            }
+        }
+
+        // --- History Logic ---
+        function addToHistory(text) {
+            const timestamp = new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+            history.unshift({ text, time: timestamp });
+            if (history.length > 20) history.pop();
+            saveHistory();
+            updateHistoryUI();
+        }
+
+        function updateHistoryUI() {
+            const container = document.getElementById('historyListMini');
+            if (history.length === 0) {
+                container.innerHTML = '<span class="text-xs text-gray-300">履歴なし</span>';
+                return;
+            }
+            let html = '';
+            history.forEach(h => {
+                html += `
+                    <div class="flex-shrink-0 bg-gray-50 border border-gray-100 px-3 py-1 rounded-full text-xs text-gray-600 flex items-center gap-1">
+                        <span class="font-bold text-indigo-500">${h.text}</span>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function clearHistory() {
+            if(!confirm('履歴を削除しますか？')) return;
+            history = [];
+            saveHistory();
+            updateHistoryUI();
+        }
+
+        // --- List Management ---
+        function renderList() {
+            const listContainer = document.getElementById('itemList');
+            const countLabel = document.getElementById('itemCount');
+            listContainer.innerHTML = '';
+            
+            items.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = 'flex items-center justify-between bg-white p-2 mb-2 rounded-lg shadow-sm border border-gray-100';
+                div.innerHTML = `
+                    <div class="flex items-center flex-1 min-w-0">
+                        <div class="w-3 h-8 rounded-full mr-3 shrink-0" style="background-color: ${item.color}"></div>
+                        <div class="flex flex-col min-w-0">
+                            <span class="font-bold text-gray-700 truncate text-sm">${item.text}</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center">
+                        <button onclick="removeItem(${index})" class="text-gray-300 hover:text-red-500 transition p-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </div>
+                `;
+                listContainer.appendChild(div);
+            });
+            countLabel.innerText = `${items.length} 人`;
+        }
+
+        function handleEnter(e) { if (e.key === 'Enter') addItem(); }
+
+        function addItem() {
+            const input = document.getElementById('itemInput');
+            const val = input.value.trim();
+            if (val) {
+                if(items.length >= 50) {
+                    alert('最大50人までです');
+                    return;
+                }
+                items.push(createItem(val));
+                input.value = '';
+                saveItems();
+                renderList();
+                drawRoulette();
+            }
+        }
+
+        function removeItem(index) {
+            if (isSpinning) return;
+            items.splice(index, 1);
+            saveItems();
+            renderList();
+            drawRoulette();
+        }
+        
+        function resetItems() {
+            if (isSpinning) return;
+            if(!confirm(`リストを初期状態（${DEFAULT_COUNT}人）に戻しますか？`)) return;
+            items = [];
+            for(let i=1; i<=DEFAULT_COUNT; i++) {
+                items.push(createItem(i.toString()));
+            }
+            saveItems();
+            renderList();
+            drawRoulette();
+        }
+        
+        // --- Settings Logic ---
+        function applySettingsToUI() {
+            document.getElementById('soundToggle').checked = settings.soundEnabled;
+            document.getElementById('removeOnWinToggle').checked = settings.removeOnWin;
+            document.getElementById('volumeSlider').value = settings.volume * 100;
+            document.getElementById('volLabel').innerText = Math.round(settings.volume * 100) + '%';
+            document.getElementById('soundTypeSelect').value = settings.soundType;
+            const durationSec = settings.duration / 1000;
+            document.getElementById('durationSlider').value = durationSec;
+            document.getElementById('durationLabel').innerText = durationSec + '秒';
+        }
+
+        function saveSettings() {
+            settings.soundEnabled = document.getElementById('soundToggle').checked;
+            settings.removeOnWin = document.getElementById('removeOnWinToggle').checked;
+            saveSettingsState();
+        }
+
+        function updateVolume(val) {
+            settings.volume = val / 100;
+            document.getElementById('volLabel').innerText = val + '%';
+            saveSettingsState();
+            if(settings.soundEnabled) { initAudio(); playTickSound(true); }
+        }
+
+        function updateDuration(val) {
+            settings.duration = val * 1000;
+            document.getElementById('durationLabel').innerText = val + '秒';
+            saveSettingsState();
+        }
+
+        function updateSoundType(val) {
+            settings.soundType = val;
+            saveSettingsState();
+            if(settings.soundEnabled) { initAudio(); playWinSound(true); }
+        }
+
+        // --- Audio Logic ---
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playTickSound(isPreview = false) {
+            if (!settings.soundEnabled || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            const vol = isPreview ? settings.volume * 0.5 : settings.volume;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (settings.soundType === 'game') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.exponentialRampToValueAtTime(100, now + 0.05);
+                gain.gain.setValueAtTime(vol * 0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+            } else if (settings.soundType === 'drum') {
+                const bufferSize = audioCtx.sampleRate * 0.05;
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 1000;
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.gain.setValueAtTime(vol * 0.8, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                noise.start(now);
+                return;
+            } else {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(800, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.05);
+                gain.gain.setValueAtTime(vol * 0.5, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+            }
+            osc.start(now);
+            osc.stop(now + 0.05);
+        }
+
+        function playWinSound(isPreview = false) {
+            if (!settings.soundEnabled || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            const vol = isPreview ? settings.volume * 0.5 : settings.volume;
+            
+            if (settings.soundType === 'game') {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.linearRampToValueAtTime(880, now + 0.1);
+                osc.frequency.linearRampToValueAtTime(1760, now + 0.4);
+                gain.gain.setValueAtTime(0, now);
+                gain.gain.linearRampToValueAtTime(vol * 0.2, now + 0.05);
+                gain.gain.linearRampToValueAtTime(0, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            } else if (settings.soundType === 'drum') {
+                const bufferSize = audioCtx.sampleRate * 1.5;
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'highpass';
+                filter.frequency.value = 1000;
+                const gain = audioCtx.createGain();
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(audioCtx.destination);
+                gain.gain.setValueAtTime(vol * 0.8, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+                noise.start(now);
+            } else {
+                const notes = [523.25, 659.25, 783.99, 1046.50]; 
+                notes.forEach((freq, i) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    const startTime = now + i * 0.1;
+                    osc.type = 'sine';
+                    osc.frequency.value = freq;
+                    gain.gain.setValueAtTime(0, startTime);
+                    gain.gain.linearRampToValueAtTime(vol, startTime + 0.05);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.5);
+                    osc.start(startTime);
+                    osc.stop(startTime + 0.5);
+                });
+            }
+        }
+
+        function fireConfetti() {
+            const colors = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#6366F1', '#EC4899'];
+            for (let i = 0; i < 100; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'confetti';
+                conf.style.left = Math.random() * 100 + 'vw';
+                conf.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                conf.style.animation = `confetti-fall ${Math.random() * 3 + 2}s linear forwards`;
+                conf.style.animationDelay = Math.random() * 0.5 + 's';
+                document.body.appendChild(conf);
+            }
+        }
+
+        window.addEventListener('resize', () => { drawRoulette(); });
+    </script>
+</body>
+</html>
